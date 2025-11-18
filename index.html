@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>战争模拟器 - 重构版</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.3.4/dist/vue.global.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <nav class="bottom-nav">
+            <button class="nav-btn" :class="{active: activeTab==='setup'}" @click="activeTab='setup'"><i class="fas fa-cogs"></i><span>配置</span></button>
+            <button class="nav-btn" :class="{active: activeTab==='config'}" @click="activeTab='config'"><i class="fas fa-sliders-h"></i><span>参数</span></button>
+            <button class="nav-btn" :class="{active: activeTab==='battle'}" @click="activeTab='battle'"><i class="fas fa-fighter-jet"></i><span>战斗</span></button>
+            <button class="nav-btn" :class="{active: activeTab==='analytics'}" @click="activeTab='analytics'"><i class="fas fa-chart-line"></i><span>分析</span></button>
+        </nav>
+
+<setup-tab
+    :active="activeTab === 'setup'"
+    :armies="armies"
+    :army-names="armyNames"
+    :unit-types="unitTypes"
+    :labels="labels"
+    :selected-templates="selectedTemplates"
+    :army-templates="armyTemplates"
+    :game-config="gameConfig"
+    :battle-state="battleState"
+    :batch-state="batchState"
+    @update-army-name="armyNames[$event.id] = $event.value"
+    @level-change="handleLevelChange"
+    @percentage-change="handlePercentageChange"
+    @count-change="handleCountChange"
+    @mode-change="handleModeChange"
+    @template-change="loadArmyTemplate"
+    @save-template="promptToSaveTemplate"
+    @start-battle="startBattle"
+    @run-batch-test="activeTab='analytics'"
+    @reset-to-default="resetToDefault"
+    @export-templates="exportTemplates"
+    @export-unit-config="exportUnitConfig"
+    @export-current-setup="exportCurrentSetup"
+    @export-single-template="exportSingleTemplate"
+    @import-templates="importTemplates"
+    @import-unit-config="importUnitConfig"
+    @import-current-setup="importCurrentSetup"
+></setup-tab>
+        
+        <extended-config-tab
+            :active="activeTab === 'config'"
+            :game-config="gameConfig"
+            :labels="labels"
+            :unit-types="unitTypes"
+            @config-update="handleGameConfigUpdate"
+            @reset-config="resetGameConfig"
+        ></extended-config-tab>
+
+        <enhanced-battle-tab
+            :active="activeTab === 'battle'"
+            :battle-state="battleState"
+            :battle-units="battleUnits"
+            :battle-log="battleLog"
+            :core="core"
+            :army-names="armyNames"
+            :unit-types="unitTypes"
+            :game-mode="gameMode"
+            :battle-speed="battleSpeed"
+            :formatted-battle-log="formattedBattleLog"
+            @start-battle="startBattle"
+            @toggle-pause="togglePause"
+            @reset-battle="resetBattle"
+            @toggle-animation="toggleAnimation"
+            @update-speed="updateBattleSpeed"
+            @copy-log="copyBattleLog"
+        ></enhanced-battle-tab>
+
+        <enhanced-analytics-tab 
+            :active="activeTab === 'analytics'"
+            :result="result"
+            :army-names="armyNames"
+            :log-history="logHistory"
+            :batch-state="batchState"
+            :unit-types="unitTypes"
+            @refresh-analytics="loadLogHistory"
+            @view-log="viewLog"
+            @delete-log="deleteLog"
+        ></enhanced-analytics-tab>
+
+<batch-test-panel
+    v-if="activeTab === 'analytics'"
+    :batch-state="batchState"
+    :army-templates="armyTemplates"
+    @start-hierarchical-test="startHierarchicalTest"
+    @cancel-test="cancelTest"
+    @export-results="exportResults"
+    @reset-batch="resetBatchState"
+></batch-test-panel>
+        
+    </div>
+    <script type="module" src="main.js?111"></script>
+</body>
+</html>

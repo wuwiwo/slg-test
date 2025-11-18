@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>猎熊行动 - 战争模拟器</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js"></script>
+</head>
+<body>
+    <div id="bear-app">
+        <!-- 顶部导航 -->
+        <div class="bottom-nav" style="position: static; margin-bottom: 20px;">
+            <button class="nav-btn" @click="goBack" style="flex: 0 auto; padding: 10px 20px;">
+                <i>⬅️</i>
+                <span>返回主程序</span>
+            </button>
+            <div style="flex: 1; text-align: center; padding: 10px;">
+                <h2 style="margin: 0; color: var(--accent);">🐻 猎熊行动</h2>
+            </div>
+        </div>
+
+        <div class="page active">
+            <!-- 巨熊配置 -->
+            <div class="card">
+                <div class="card-title">
+                    <i>🐻</i> 巨熊配置
+                </div>
+                <div class="config-grid">
+                    <div class="control-group">
+                        <label>巨熊兵种 (用于属性)</label>
+                        <select v-model="bearConfig.unitType">
+                            <option value="shield">盾兵属性</option>
+                            <option value="spear">矛兵属性</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label>巨熊数量</label>
+                        <input type="number" v-model.number="bearConfig.count" min="1" max="1000000">
+                    </div>
+                    <div class="control-group">
+                        <label>巨熊攻击加成 (%)</label>
+                        <input type="number" v-model.number="bearConfig.atkBonus" min="0">
+                    </div>
+                    <div class="control-group">
+                        <label>巨熊防御加成 (%)</label>
+                        <input type="number" v-model.number="bearConfig.defBonus" min="0">
+                    </div>
+                    <div class="control-group">
+                        <label>最大回合数</label>
+                        <input type="number" v-model.number="bearConfig.rounds" min="1" max="100">
+                    </div>
+                    <div class="control-group">
+                        <label>模拟次数</label>
+                        <input type="number" v-model.number="bearConfig.simulations" min="1" max="1000">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 猎人阵容配置 -->
+            <div class="card">
+                <div class="card-title">
+                    <i>🏹</i> 猎人阵容配置
+                </div>
+                
+                <compact-army-panel
+                    :army-id="1"
+                    :army="armies[1]"
+                    :army-name="'猎人阵容'"
+                    :unit-types="unitTypes"
+                    :labels="labels"
+                    :selected-template="'custom'"
+                    :army-templates="[]"
+                    :game-config="gameConfig"
+                    @level-change="handleLevelChange"
+                    @percentage-change="handlePercentageChange"
+                    @count-change="handleCountChange"
+                    @mode-change="handleModeChange"
+                ></compact-army-panel>
+
+            </div>
+
+            <!-- 战斗控制 -->
+            <div class="card">
+                <div class="card-title">
+                    <i>🎮</i> 猎熊控制
+                </div>
+                
+                <div class="battle-controls">
+                    <button @click="startBearHunt" class="btn" :disabled="batchState.running">
+                        <i>🐻</i> 开始猎熊行动
+                    </button>
+                    <button @click="resetHunt" class="btn btn-secondary">
+                        <i>🔄</i> 重置
+                    </button>
+                </div>
+
+                <!-- 进度显示 -->
+                <div v-if="batchState.running" class="progress-section" style="margin-top: 15px;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                        <span>模拟进度</span>
+                        <span>{{ batchState.progress }}%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" :style="{ width: batchState.progress + '%', background: 'var(--success)' }"></div>
+                    </div>
+                </div>
+
+                <!-- 结果展示 -->
+                <div v-if="batchState.finished" class="results-section" style="margin-top: 15px;">
+                    <h4 style="color: var(--accent); margin-bottom: 10px;">猎熊结果</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+                        <div class="stat-box">
+                            <div class="stat-num">{{ formatNum(batchState.avgDamage) }}</div>
+                            <div class="stat-desc">平均总伤害</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-num">{{ batchState.avgRounds.toFixed(1) }}</div>
+                            <div class="stat-desc">平均回合数</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-num">{{ batchState.successRate }}%</div>
+                            <div class="stat-desc">狩猎成功率</div>
+                        </div>
+                    </div>
+                    
+                    <!-- 详细统计 -->
+                    <div style="margin-top: 15px;">
+                        <h5>伤害分布</h5>
+                        <div class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>兵种</th>
+                                    <th>平均伤害</th>
+                                    <th>占比</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="stat in damageStats" :key="stat.type">
+                                    <td>{{ getUnitName(stat.type) }}</td>
+                                    <td>{{ formatNum(stat.avgDamage) }}</td>
+                                    <td>{{ stat.percentage }}%</td>
+                                </tr>
+                            </tbody>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 历史记录 -->
+            <div class="card" v-if="huntHistory.length > 0">
+                <div class="card-title">
+                    <i>📊</i> 猎熊历史
+                </div>
+                <div class="log-history-list">
+                    <div v-for="record in huntHistory.slice().reverse()" :key="record.id" class="log-history-item">
+                        <div style="flex: 1;">
+                            <div style="font-weight: bold;">{{ record.config.hunterName }}</div>
+                            <div style="font-size: 0.8rem; color: #bdc3c7;">
+                                平均伤害: {{ formatNum(record.results.avgDamage) }} | 
+                                回合: {{ record.results.avgRounds.toFixed(1) }} |
+                                成功率: {{ record.results.successRate }}%
+                            </div>
+                        </div>
+                        <div class="log-history-controls">
+                            <button @click="viewHuntDetails(record)" class="btn btn-sm">查看</button>
+                            <button @click="deleteHuntRecord(record.id)" class="btn btn-sm btn-danger">删除</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { createApp } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
+        import { createDefaultGameConfig, LABELS } from './config.js';
+        import { BattleCore } from './battle-core/index.js';
+        import { CompactArmyPanel } from './components/CompactArmyPanel.js';
+
+        const { createApp: vueCreateApp } = Vue;
+
+        const app = vueCreateApp({
+            data() {
+                const unitTypes = ['shield', 'spear', 'archer', 'mage'];
+                
+                const createInitialArmy = () => {
+                    const army = { mode: 'free', totalCount: 100000 };
+                    unitTypes.forEach(type => {
+                        army[type] = { level: 10, count: 0, percentage: 0 };
+                    });
+                    return army;
+                };
+
+                // 加载上次的猎熊配置
+                const loadBearConfig = () => {
+                    try {
+                        const saved = localStorage.getItem('bear_hunt_config_v2');
+                        if (saved) {
+                            return JSON.parse(saved);
+                        }
+                    } catch (e) {
+                        console.warn('Failed to load bear config:', e);
+                    }
+                    return {
+                        unitType: 'shield',
+                        count: 1000,
+                        atkBonus: 0,
+                        defBonus: 0,
+                        rounds: 10,
+                        simulations: 5
+                    };
+                };
+
+                return {
+                    unitTypes,
+                    armies: { 1: createInitialArmy() },
+                    gameConfig: createDefaultGameConfig(),
+                    labels: LABELS,
+                    bearConfig: loadBearConfig(),
+                    batchState: {
+                        running: false,
+                        progress: 0,
+                        finished: false,
+                        avgDamage: 0,
+                        avgRounds: 0,
+                        successRate: 0
+                    },
+                    damageStats: [],
+                    huntHistory: JSON.parse(localStorage.getItem('bear_hunt_history_v2') || '[]')
+                };
+            },
+            methods: {
+                getUnitName(type) {
+                    return { shield: '盾兵', spear: '矛兵', archer: '弓兵', mage: '魔兵' }[type];
+                },
+                formatNum(n) {
+                    return Math.round(n || 0).toLocaleString();
+                },
+                
+                handleLevelChange({ armyId, type, value }) {
+                    this.armies[armyId][type].level = Math.max(1, Math.min(10, value));
+                    this.saveState();
+                },
+                
+                handlePercentageChange({ armyId, type, value }) {
+                    this.armies[armyId][type].percentage = Math.max(0, Math.min(100, value));
+                    this.updateCountsFromPercentages(armyId, type);
+                    this.saveState();
+                },
+                
+                handleCountChange({ armyId, type, value }) {
+                    this.armies[armyId][type].count = Math.max(0, Math.min(this.armies[armyId].totalCount, value));
+                    this.saveState();
+                },
+                
+                handleModeChange({ armyId, mode }) {
+                    this.armies[armyId].mode = mode;
+                    this.saveState();
+                },
+                
+                updateCountsFromPercentages(armyId, changedType) {
+                    const army = this.armies[armyId];
+                    let totalPercentage = this.unitTypes.reduce((sum, type) => sum + Number(army[type].percentage || 0), 0);
+                    
+                    if (totalPercentage > 100) {
+                        const excess = totalPercentage - 100;
+                        if (army[changedType]) {
+                            army[changedType].percentage -= excess;
+                        }
+                    }
+                    
+                    this.unitTypes.forEach(type => {
+                        if (army[type]) {
+                            army[type].percentage = Math.max(0, parseFloat(Number(army[type].percentage).toFixed(1)));
+                            army[type].count = Math.round(army.totalCount * (army[type].percentage / 100));
+                        }
+                    });
+                },
+                
+                async startBearHunt() {
+                    this.batchState.running = true;
+                    this.batchState.progress = 0;
+                    this.batchState.finished = false;
+                    
+                    let totalDamage = 0;
+                    let totalRounds = 0;
+                    let successCount = 0;
+                    const damageByType = { shield: 0, spear: 0, archer: 0, mage: 0 };
+                    
+                    const simulations = this.bearConfig.simulations;
+
+                    for (let i = 0; i < simulations; i++) {
+                        // 创建猎熊专用的战斗配置
+                        const huntConfig = {
+                            ...this.gameConfig,
+                            bearHunt: { ...this.bearConfig }
+                        };
+                        
+                        const sim = new BattleCore(
+                            {
+                                1: JSON.parse(JSON.stringify(this.armies[1])),
+                                2: {} // 熊的阵容在 BattleCore 内部根据 gameMode 创建
+                            },
+                            huntConfig,
+                            (type) => this.getUnitName(type),
+                            'bearHunt'
+                        );
+
+                        while (!sim.checkWinner(true)) {
+                            sim.runRound(true);
+                        }
+                        
+                        const stats = sim.getFinalStats();
+                        const damage = stats.statsByType[1].reduce((sum, typeStat) => sum + typeStat.dmgDealt, 0);
+                        totalDamage += damage;
+                        totalRounds += sim.round;
+                        
+                        stats.statsByType[1].forEach(typeStat => {
+                            damageByType[typeStat.type] += typeStat.dmgDealt;
+                        });
+                        
+                        if (sim.winner === 1) {
+                            successCount++;
+                        }
+                        
+                        this.batchState.progress = Math.round(((i + 1) / simulations) * 100);
+                        await new Promise(r => setTimeout(r, 0));
+                    }
+
+                    const avgDamage = totalDamage / simulations;
+                    const avgRounds = totalRounds / simulations;
+                    const successRate = (successCount / simulations) * 100;
+                    
+                    this.batchState.avgDamage = avgDamage;
+                    this.batchState.avgRounds = avgRounds;
+                    this.batchState.successRate = successRate.toFixed(1);
+                    this.batchState.running = false;
+                    this.batchState.finished = true;
+                    
+                    this.damageStats = this.unitTypes.map(type => ({
+                        type,
+                        avgDamage: damageByType[type] / simulations,
+                        percentage: totalDamage > 0 ? ((damageByType[type] / totalDamage) * 100).toFixed(1) : '0.0'
+                    })).filter(stat => stat.avgDamage > 0).sort((a,b) => b.avgDamage - a.avgDamage);
+                    
+                    this.saveHuntHistory(avgDamage, avgRounds, successRate);
+                    this.saveBearConfig();
+                },
+                
+                saveHuntHistory(avgDamage, avgRounds, successRate) {
+                    const record = {
+                        id: Date.now(),
+                        timestamp: new Date().toISOString(),
+                        config: {
+                            bearConfig: { ...this.bearConfig },
+                            hunterArmy: JSON.parse(JSON.stringify(this.armies[1])),
+                            hunterName: this.generateHunterName()
+                        },
+                        results: {
+                            avgDamage,
+                            avgRounds,
+                            successRate: successRate
+                        }
+                    };
+                    
+                    this.huntHistory.push(record);
+                    if (this.huntHistory.length > 50) {
+                        this.huntHistory.splice(0, this.huntHistory.length - 50);
+                    }
+                    
+                    localStorage.setItem('bear_hunt_history_v2', JSON.stringify(this.huntHistory));
+                },
+                
+                generateHunterName() {
+                    const types = this.unitTypes.filter(type => this.armies[1][type].count > 0);
+                    if (types.length === 0) return '无兵种阵容';
+                    
+                    const typeNames = types.map(type => this.getUnitName(type));
+                    return typeNames.join('+') + '阵容';
+                },
+                
+                resetHunt() {
+                    this.batchState = { running: false, progress: 0, finished: false, avgDamage: 0, avgRounds: 0, successRate: 0 };
+                    this.damageStats = [];
+                },
+                
+                viewHuntDetails(record) {
+                    alert(`猎熊记录详情:\n配置: ${JSON.stringify(record.config, null, 2)}\n结果: ${JSON.stringify(record.results, null, 2)}`);
+                },
+                
+                deleteHuntRecord(id) {
+                    if (confirm('确定删除这条猎熊记录吗？')) {
+                        this.huntHistory = this.huntHistory.filter(record => record.id !== id);
+                        localStorage.setItem('bear_hunt_history_v2', JSON.stringify(this.huntHistory));
+                    }
+                },
+                
+                saveState() {
+                    localStorage.setItem('bear_hunt_army_v2', JSON.stringify(this.armies[1]));
+                },
+                
+                saveBearConfig() {
+                    localStorage.setItem('bear_hunt_config_v2', JSON.stringify(this.bearConfig));
+                },
+                
+                goBack() {
+                    window.location.href = 'index.html';
+                }
+            },
+            created() {
+                try {
+                    const savedArmy = localStorage.getItem('bear_hunt_army_v2');
+                    if (savedArmy) {
+                        this.armies[1] = JSON.parse(savedArmy);
+                    }
+                } catch (e) {
+                    console.warn('Failed to load bear hunt army:', e);
+                }
+            }
+        });
+
+        app.component('compact-army-panel', CompactArmyPanel);
+        app.mount('#bear-app');
+    </script>
+</body>
+</html>
